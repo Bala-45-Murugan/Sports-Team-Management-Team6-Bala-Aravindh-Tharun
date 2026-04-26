@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Sports Team Manager</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  header { background: #1e293b; padding: 16px 24px; border-bottom: 2px solid #334155; }
+  header h1 { margin: 0; font-size: 22px; color: #38bdf8; }
+  nav { background: #1e293b; padding: 0 24px; border-bottom: 1px solid #334155; }
+  nav button { background: none; border: none; color: #cbd5e1; padding: 14px 18px;
+    cursor: pointer; font-size: 14px; border-bottom: 3px solid transparent; }
+  nav button.active { color: #38bdf8; border-bottom-color: #38bdf8; }
+  nav button:hover { color: #fff; }
+  main { padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .card { background: #1e293b; border-radius: 8px; padding: 20px; margin-bottom: 20px;
+    border: 1px solid #334155; }
+  h2 { margin-top: 0; color: #f1f5f9; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }
+  th { background: #0f172a; color: #94a3b8; font-weight: 600; }
+  input, select { background: #0f172a; border: 1px solid #475569; color: #e2e8f0;
+    padding: 8px 10px; border-radius: 6px; font-size: 14px; }
+  input:focus, select:focus { outline: 2px solid #38bdf8; }
+  label { display: block; margin: 8px 0 4px; font-size: 13px; color: #94a3b8; }
+  button.btn { background: #38bdf8; color: #0f172a; border: none; padding: 10px 18px;
+    border-radius: 6px; font-weight: 600; cursor: pointer; margin-top: 12px; }
+  button.btn:hover { background: #0ea5e9; }
+  button.danger { background: #ef4444; color: #fff; padding: 6px 12px; font-size: 12px; }
+  button.danger:hover { background: #dc2626; }
+  .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .toast { position: fixed; top: 20px; right: 20px; padding: 14px 20px; border-radius: 6px;
+    color: #fff; font-weight: 500; z-index: 1000; animation: slideIn .3s; }
+  .toast.success { background: #10b981; }
+  .toast.error   { background: #ef4444; }
+  .toast.pending { background: #f59e0b; }
+  @keyframes slideIn { from { transform: translateX(400px); } to { transform: translateX(0); } }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 12px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; }
+  .badge.PENDING { background: #f59e0b; color: #0f172a; }
+  .badge.APPROVED { background: #10b981; color: #fff; }
+  .badge.REJECTED { background: #ef4444; color: #fff; }
+  .empty { text-align: center; padding: 30px; color: #64748b; }
+</style>
+</head>
+<body>
+<header style="display: flex; justify-content: space-between; align-items: center;">
+  <h1>Sports Team Management System</h1>
+  <button onclick="location.href='/logout'" style="background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s;">
+    Logout
+  </button>
+</header>
+<nav>
+  <button data-tab="teams" class="active">Teams</button>
+  <button data-tab="players">Players</button>
+  <button data-tab="matches">Matches</button>
+  <button data-tab="results">Results</button>
+  <button data-tab="points">Points Table</button>
+  <button data-tab="requests">Pending Requests</button>
+</nav>
+<main id="main"></main>
+
+<script>
+const API = '/api';
+const main = document.getElementById('main');
+
+document.querySelectorAll('nav button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    render(b.dataset.tab);
+  };
+});
+
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Request failed');
+  return data;
+}
+
+async function render(tab) {
+  try {
+    if (tab === 'teams') return renderTeams();
+    if (tab === 'players') return renderPlayers();
+    if (tab === 'matches') return renderMatches();
+    if (tab === 'results') return renderResults();
+    if (tab === 'points') return renderPoints();
+    if (tab === 'requests') return renderRequests();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function renderTeams() {
+  const teams = await api('/teams');
+  main.innerHTML = `
+    <div class="card">
+      <h2>Add Team</h2>
+      <div class="form-row">
+        <div><label>Name</label><input id="t-name" /></div>
+        <div><label>City</label><input id="t-city" /></div>
+      </div>
+      <button class="btn" onclick="addTeam()">Submit for Approval</button>
+    </div>
+    <div class="card">
+      <h2>Teams</h2>
+      ${teams.length === 0 ? '<div class="empty">No teams yet</div>' : `
+      <table><thead><tr><th>ID</th><th>Name</th><th>City</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th><th></th></tr></thead>
+      <tbody>${teams.map(t => `
+        <tr><td>${t.id}</td><td>${t.name}</td><td>${t.city || '-'}</td>
+        <td>${t.matchesPlayed}</td><td>${t.wins}</td><td>${t.draws}</td><td>${t.losses}</td><td>${t.points}</td>
+        <td><button class="btn danger" onclick="delTeam(${t.id})">Delete</button></td></tr>`).join('')}</tbody></table>`}
+    </div>`;
+}
+window.addTeam = async () => {
+  const name = document.getElementById('t-name').value.trim();
+  const city = document.getElementById('t-city').value.trim();
+  if (!name) return toast('Name is required', 'error');
+  try {
+    const r = await api('/teams', { method: 'POST', body: JSON.stringify({ name, city }) });
+    toast('Status: ' + r.status + ' (request #' + r.requestId + ')', 'pending');
+    renderTeams();
+  } catch (e) { toast(e.message, 'error'); }
+};
+window.delTeam = async (id) => {
+  if (!confirm('Submit delete request for team ' + id + '?')) return;
+  try {
+    const r = await api('/teams/' + id, { method: 'DELETE' });
+    toast('Status: ' + r.status + ' (request #' + r.requestId + ')', 'pending');
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+async function renderPlayers() {
+  const [players, teams] = await Promise.all([api('/players'), api('/teams')]);
+  main.innerHTML = `
+    <div class="card">
+      <h2>Add Player</h2>
+      <div class="form-row">
+        <div><label>Name</label><input id="p-name" /></div>
+        <div><label>Position</label><input id="p-pos" /></div>
+        <div><label>Jersey #</label><input id="p-jersey" type="number" /></div>
+        <div><label>Age</label><input id="p-age" type="number" /></div>
+        <div><label>Team</label><select id="p-team">${teams.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}</select></div>
+      </div>
+      <button class="btn" onclick="addPlayer()">Submit for Approval</button>
+    </div>
+    <div class="card">
+      <h2>Players</h2>
+      ${players.length === 0 ? '<div class="empty">No players yet</div>' : `
+      <table><thead><tr><th>ID</th><th>Name</th><th>Position</th><th>#</th><th>Age</th><th>Team</th><th></th></tr></thead>
+      <tbody>${players.map(p => `
+        <tr><td>${p.id}</td><td>${p.name}</td><td>${p.position||'-'}</td>
+        <td>${p.jerseyNumber??'-'}</td><td>${p.age??'-'}</td>
+        <td>${p.team ? p.team.name : '-'}</td>
+        <td><button class="btn danger" onclick="delPlayer(${p.id})">Delete</button></td></tr>`).join('')}</tbody></table>`}
+    </div>`;
+}
+window.addPlayer = async () => {
+  const body = {
+    name: document.getElementById('p-name').value.trim(),
+    position: document.getElementById('p-pos').value.trim(),
+    jerseyNumber: parseInt(document.getElementById('p-jersey').value) || null,
+    age: parseInt(document.getElementById('p-age').value) || null,
+    teamId: parseInt(document.getElementById('p-team').value),
+  };
+  if (!body.name) return toast('Name is required', 'error');
+  try {
+    const r = await api('/players', { method: 'POST', body: JSON.stringify(body) });
+    toast('Status: ' + r.status + ' (request #' + r.requestId + ')', 'pending');
+    renderPlayers();
+  } catch (e) { toast(e.message, 'error'); }
+};
+window.delPlayer = async (id) => {
+  if (!confirm('Submit delete request for player ' + id + '?')) return;
+  try {
+    const r = await api('/players/' + id, { method: 'DELETE' });
+    toast('Status: ' + r.status + ' (request #' + r.requestId + ')', 'pending');
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+async function renderMatches() {
+  const [matches, teams] = await Promise.all([api('/matches/schedule'), api('/teams')]);
+  main.innerHTML = `
+    <div class="card">
+      <h2>Schedule a Match</h2>
+      <div class="form-row">
+        <div><label>Home</label><select id="m-home">${teams.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}</select></div>
+        <div><label>Away</label><select id="m-away">${teams.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}</select></div>
+        <div><label>Date/Time</label><input id="m-when" type="datetime-local" /></div>
+        <div><label>Venue</label><input id="m-venue" /></div>
+      </div>
+      <button class="btn" onclick="scheduleMatch()">Schedule</button>
+    </div>
+    <div class="card">
+      <h2>Upcoming Matches</h2>
+      ${matches.length === 0 ? '<div class="empty">No scheduled matches</div>' : `
+      <table><thead><tr><th>ID</th><th>Home</th><th>Away</th><th>When</th><th>Venue</th><th>Result</th></tr></thead>
+      <tbody>${matches.map(m => `
+        <tr><td>${m.id}</td>
+        <td>${m.homeTeam?.name || '-'}</td><td>${m.awayTeam?.name || '-'}</td>
+        <td>${(m.scheduledAt||'').replace('T',' ')}</td><td>${m.venue||'-'}</td>
+        <td><input type="number" id="hs-${m.id}" placeholder="H" style="width:60px" />
+            <input type="number" id="as-${m.id}" placeholder="A" style="width:60px" />
+            <button class="btn" style="margin-top:0;padding:6px 12px" onclick="recordResult(${m.id})">Save</button></td>
+        </tr>`).join('')}</tbody></table>`}
+    </div>`;
+}
+window.scheduleMatch = async () => {
+  const body = {
+    homeTeamId: parseInt(document.getElementById('m-home').value),
+    awayTeamId: parseInt(document.getElementById('m-away').value),
+    scheduledAt: document.getElementById('m-when').value,
+    venue: document.getElementById('m-venue').value.trim(),
+  };
+  try {
+    await api('/matches', { method: 'POST', body: JSON.stringify(body) });
+    toast('Match scheduled');
+    renderMatches();
+  } catch (e) { toast(e.message, 'error'); }
+};
+window.recordResult = async (id) => {
+  const homeScore = parseInt(document.getElementById('hs-'+id).value);
+  const awayScore = parseInt(document.getElementById('as-'+id).value);
+  if (isNaN(homeScore) || isNaN(awayScore)) return toast('Enter both scores', 'error');
+  try {
+    await api('/matches/'+id+'/result', { method: 'POST', body: JSON.stringify({ homeScore, awayScore }) });
+    toast('Result recorded');
+    renderMatches();
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+async function renderResults() {
+  const [scheduled, completed] = await Promise.all([
+    api('/matches/schedule'),
+    api('/matches/results'),
+  ]);
+  main.innerHTML = `
+    <div class="card">
+      <h2>Record a Match Result</h2>
+      ${scheduled.length === 0 ? '<div class="empty">No scheduled matches to record</div>' : `
+      <div class="form-row">
+        <div><label>Match</label>
+          <select id="r-match">
+            ${scheduled.map(m => `<option value="${m.id}">
+              #${m.id} ${m.homeTeam?.name || '?'} vs ${m.awayTeam?.name || '?'} (${(m.scheduledAt||'').replace('T',' ')})
+            </option>`).join('')}
+          </select>
+        </div>
+        <div><label>Home Score</label><input id="r-home" type="number" min="0" /></div>
+        <div><label>Away Score</label><input id="r-away" type="number" min="0" /></div>
+      </div>
+      <button class="btn" onclick="submitResult()">Save Result</button>`}
+    </div>
+    <div class="card">
+      <h2>Completed Matches</h2>
+      ${completed.length === 0 ? '<div class="empty">No completed matches yet</div>' : `
+      <table><thead><tr><th>ID</th><th>Home</th><th>Score</th><th>Away</th><th>When</th></tr></thead>
+      <tbody>${completed.map(m => `<tr><td>${m.id}</td>
+        <td>${m.homeTeam?.name || '-'}</td>
+        <td><strong>${m.homeScore} - ${m.awayScore}</strong></td>
+        <td>${m.awayTeam?.name || '-'}</td>
+        <td>${(m.scheduledAt||'').replace('T',' ')}</td></tr>`).join('')}</tbody></table>`}
+    </div>`;
+}
+window.submitResult = async () => {
+  const id = parseInt(document.getElementById('r-match').value);
+  const homeScore = parseInt(document.getElementById('r-home').value);
+  const awayScore = parseInt(document.getElementById('r-away').value);
+  if (!id || isNaN(homeScore) || isNaN(awayScore))
+    return toast('Pick a match and enter both scores', 'error');
+  try {
+    await api('/matches/'+id+'/result', {
+      method: 'POST',
+      body: JSON.stringify({ homeScore, awayScore })
+    });
+    toast('Result saved – points table updated');
+    renderResults();
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+async function renderPoints() {
+  const teams = await api('/matches/points-table');
+  main.innerHTML = `<div class="card"><h2>Points Table</h2>
+    ${teams.length === 0 ? '<div class="empty">No teams</div>' : `
+    <table><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr></thead>
+    <tbody>${teams.map((t,i) => `<tr><td>${i+1}</td><td>${t.name}</td>
+      <td>${t.matchesPlayed}</td><td>${t.wins}</td><td>${t.draws}</td>
+      <td>${t.losses}</td><td><strong>${t.points}</strong></td></tr>`).join('')}</tbody></table>`}
+  </div>`;
+}
+
+async function renderRequests() {
+  const reqs = await api('/requests');
+  main.innerHTML = `<div class="card"><h2>Approval Requests</h2>
+    <p style="color:#94a3b8;font-size:13px">
+      Admin approves via email reply ("Yes"/"No"). You can also use the buttons below for testing.
+    </p>
+    ${reqs.length === 0 ? '<div class="empty">No requests</div>' : `
+    <table><thead><tr><th>ID</th><th>Action</th><th>Entity</th><th>Description</th><th>Status</th><th>Created</th><th></th></tr></thead>
+    <tbody>${reqs.map(r => `<tr>
+      <td>${r.requestId}</td><td>${r.actionType}</td><td>${r.entityType}</td>
+      <td>${r.description||''}</td>
+      <td><span class="badge ${r.status}">${r.status}</span></td>
+      <td>${(r.createdAt||'').replace('T',' ').substring(0,16)}</td>
+      <td>${r.status === 'PENDING' ? `
+        <button class="btn" style="margin-top:0;padding:4px 10px" onclick="decide(${r.requestId},true)">Approve</button>
+        <button class="btn danger" onclick="decide(${r.requestId},false)">Reject</button>
+      ` : ''}</td></tr>`).join('')}</tbody></table>`}
+  </div>`;
+}
+window.decide = async (id, approve) => {
+  try {
+    await api('/requests/'+id+'/decision?approve='+approve, { method: 'POST' });
+    toast(approve ? 'Approved' : 'Rejected', approve ? 'success' : 'error');
+    renderRequests();
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+render('teams');
+</script>
+</body>
+</html>
